@@ -86,6 +86,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 const KEY='shiny-tracker-v1';
 const CATS={base:'Base',regional:'Regionales',forma:'Otras formas'};
 const IMG='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+const CDN='https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/';
 let st={owned:{},cats:{base:1,regional:1,forma:1}};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.owned)st={...st,...s}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
@@ -121,7 +122,7 @@ $('chips').addEventListener('change',e=>{st.cats[e.target.dataset.c]=e.target.ch
 grid.innerHTML=POKEMON.map(([dex,id,name,cat])=>`
 <article class="card s${st.owned[id]||0}" data-id="${id}" data-cat="${cat}" data-dex="${dex}" data-name="${name.toLowerCase()}">
   <div class="num">#${pad(dex)}</div>
-  <img loading="lazy" alt="${name} shiny" src="${IMG}other/official-artwork/shiny/${id}.png" data-fb="${IMG}shiny/${id}.png|${IMG}other/official-artwork/shiny/${dex}.png|${IMG}shiny/${dex}.png">
+  <img loading="lazy" alt="${name} shiny" src="${IMG}other/official-artwork/shiny/${id}.png" data-id="${id}" data-fb="${IMG}shiny/${id}.png|${IMG}other/official-artwork/shiny/${dex}.png|${IMG}shiny/${dex}.png">
   <div class="name">${name}</div>
   <div class="st" role="group" aria-label="Estado de ${name}">
     <button class="r" data-s="0" aria-label="No lo tengo" title="No lo tengo"></button>
@@ -130,7 +131,11 @@ grid.innerHTML=POKEMON.map(([dex,id,name,cat])=>`
   </div>
 </article>`).join('')+'<div class="empty" id="empty" hidden>No hay resultados con estos filtros.</div>';
 
-grid.addEventListener('error',e=>{const i=e.target;if(i.tagName!=='IMG')return;const l=(i.dataset.fb||'').split('|').filter(Boolean);if(l.length){i.src=l.shift();i.dataset.fb=l.join('|')}else i.style.visibility='hidden'},true);
+grid.addEventListener('error',e=>{const i=e.target;if(i.tagName!=='IMG')return;
+  // Si falla el artwork (p. ej. GitHub limita pedidos con error 429), reintenta alternando hosts antes de usar el sprite 8-bit
+  const n=+(i.dataset.n||0);
+  if(n<4){i.dataset.n=n+1;const h=n%2===0?CDN:IMG;setTimeout(()=>{i.src=h+'other/official-artwork/shiny/'+i.dataset.id+'.png'},900*(n+1));return}
+  const l=(i.dataset.fb||'').split('|').filter(Boolean);if(l.length){i.src=l.shift();i.dataset.fb=l.join('|')}else i.style.visibility='hidden'},true);
 
 function paint(card){
   const s=st.owned[card.dataset.id]||0;
