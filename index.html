@@ -49,6 +49,34 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:
 #gate .ok{background:var(--green);border-color:var(--green);font-weight:600}
 .ro .st button{pointer-events:none}.ro .st button:not([aria-pressed=true]){display:none}
 .sync{font-size:.8rem;color:var(--dim)}
+.ctr{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:4px}
+.ctr button{width:28px;height:28px;padding:0;border-radius:50%;line-height:1;font-size:1.1rem}
+.ctr .val{min-width:2ch;font-weight:800;font-variant-numeric:tabular-nums}
+.s0 .ctr{visibility:hidden}
+.ro .ctr button{display:none}.ro .ctr .val::before{content:"×"}
+#cats{display:contents}
+.chips button,.chips select{font-size:.85rem;padding:4px 10px;border-radius:99px;color:var(--dim)}
+.chips button[aria-pressed=true]{background:#4a3fa8;border-color:#8b7bff;color:#fff}
+#rest{display:contents}#tog{display:none}
+#tog.err::after{content:" ●";color:var(--red)}
+@media (max-width:700px){
+  header{padding:8px 12px}
+  header.open{max-height:85vh;overflow-y:auto}
+  h1{font-size:1.15rem}.count{font-size:1.15rem}
+  .top{gap:8px;flex-wrap:nowrap;align-items:center}
+  .count small{display:none}
+  .bar{height:6px;margin:6px 0}
+  input[type=search]{flex:1 1 0;padding:7px 10px}
+  #tog{display:inline-block}
+  #rest,.chips,.legend{display:none}
+  header.open #rest{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:8px;align-items:center}
+  header.open .chips{display:flex}
+  header.open .legend{display:block}
+  header.open .top{flex-wrap:wrap}
+  header.open .count small{display:block;width:100%;margin:0;text-align:right}
+  main{padding:12px 12px 60px;gap:10px;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+}
+
 button:disabled{opacity:.4;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
@@ -71,14 +99,17 @@ button:disabled{opacity:.4;cursor:not-allowed}
   <div class="bar" aria-hidden="true"><i class="g" id="bg"></i></div>
   <div class="tools">
     <input type="search" id="q" placeholder="Buscar por nombre o número" aria-label="Buscar">
+    <button id="tog" type="button" aria-expanded="false">Filtros</button>
+    <div id="rest">
     <select id="f" aria-label="Filtrar por estado">
-      <option value="all">Todos</option><option value="0">Me faltan (rojo)</option><option value="1">Los tengo (verde)</option><option value="2">No lo tengo en HOME (amarillo)</option>
+      <option value="all">Todos</option><option value="0">Me faltan</option><option value="2">Afuera de HOME</option><option value="1">Los tengo</option>
     </select>
     <button id="exp">Exportar</button><button id="imp">Importar</button><button id="lockbtn">Desbloquear</button><button id="gh" hidden>Conectar GitHub</button><span class="sync" id="sync" aria-live="polite"></span>
     <input type="file" id="file" accept="application/json" hidden>
+    </div>
   </div>
-  <div class="chips" id="chips"></div>
-  <div class="legend"><b style="background:var(--red)"></b>No lo tengo<b style="background:var(--green)"></b>Lo tengo<b style="background:var(--yellow)"></b>No lo tengo en HOME</div>
+  <div class="chips"><span id="cats"></span><button id="leg" type="button" aria-pressed="false">Legendario/Mítico</button><select id="gen" aria-label="Filtrar por generación"><option value="all">Todas las regiones</option><option value="1">Gen 1 · Kanto</option><option value="2">Gen 2 · Johto</option><option value="3">Gen 3 · Hoenn</option><option value="4">Gen 4 · Sinnoh</option><option value="5">Gen 5 · Unova</option><option value="6">Gen 6 · Kalos</option><option value="7">Gen 7 · Alola</option><option value="8">Gen 8 · Galar</option><option value="9">Gen 9 · Paldea</option></select></div>
+  <div class="legend"><b style="background:var(--red)"></b>Me faltan<b style="background:var(--yellow)"></b>Afuera de HOME<b style="background:var(--green)"></b>Los tengo</div>
 </header>
 <main id="grid"></main>
 <script src="data.js"></script>
@@ -87,8 +118,9 @@ const KEY='shiny-tracker-v1';
 const CATS={base:'Base',regional:'Regionales',forma:'Otras formas'};
 const IMG='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
 const CDN='https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/';
-let st={owned:{},cats:{base:1,regional:1,forma:1}};
+let st={owned:{},counts:{},cats:{base:1,regional:1,forma:1},gen:'all',leg:0};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.owned)st={...st,...s}}catch(e){}
+st.counts=st.counts||{};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const $=id=>document.getElementById(id);
 const grid=$('grid');
@@ -115,19 +147,24 @@ if(authed)setMode(true);else{setMode(false);showGate()}
 const pad=n=>String(n).padStart(4,'0');
 
 // Chips de categorías
-$('chips').innerHTML=Object.entries(CATS).map(([k,v])=>`<label><input type="checkbox" data-c="${k}" ${st.cats[k]?'checked':''}>${v}</label>`).join('');
-$('chips').addEventListener('change',e=>{st.cats[e.target.dataset.c]=e.target.checked?1:0;save();apply();progress()});
+$('cats').innerHTML=Object.entries(CATS).map(([k,v])=>`<label><input type="checkbox" data-c="${k}" ${st.cats[k]?'checked':''}>${v}</label>`).join('');
+$('cats').addEventListener('change',e=>{st.cats[e.target.dataset.c]=e.target.checked?1:0;save();apply();progress()});
+$('leg').setAttribute('aria-pressed',String(!!st.leg));$('gen').value=st.gen;if($('gen').value!==String(st.gen))st.gen='all';
+$('leg').onclick=()=>{st.leg=st.leg?0:1;$('leg').setAttribute('aria-pressed',String(!!st.leg));save();apply();progress()};
+$('gen').onchange=()=>{st.gen=$('gen').value;save();apply();progress()};
+$('tog').onclick=()=>{const o=document.querySelector('header').classList.toggle('open');$('tog').setAttribute('aria-expanded',String(o));$('tog').textContent=o?'Cerrar':'Filtros'};
 
 // Tarjetas
-grid.innerHTML=POKEMON.map(([dex,id,name,cat])=>`
-<article class="card s${st.owned[id]||0}" data-id="${id}" data-cat="${cat}" data-dex="${dex}" data-name="${name.toLowerCase()}">
+grid.innerHTML=POKEMON.map(([dex,id,name,cat,gen,leg])=>`
+<article class="card s${st.owned[id]||0}" data-id="${id}" data-cat="${cat}" data-gen="${gen}" data-leg="${leg}" data-dex="${dex}" data-name="${name.toLowerCase()}">
   <div class="num">#${pad(dex)}</div>
   <img loading="lazy" alt="${name} shiny" src="${IMG}other/official-artwork/shiny/${id}.png" data-id="${id}" data-fb="${IMG}shiny/${id}.png|${IMG}other/official-artwork/shiny/${dex}.png|${IMG}shiny/${dex}.png">
   <div class="name">${name}</div>
+  <div class="ctr"><button data-d="-" aria-label="Quitar uno" title="Quitar uno">−</button><span class="val">1</span><button data-d="+" aria-label="Agregar uno" title="Agregar uno">+</button></div>
   <div class="st" role="group" aria-label="Estado de ${name}">
-    <button class="r" data-s="0" aria-label="No lo tengo" title="No lo tengo"></button>
-    <button class="g" data-s="1" aria-label="Lo tengo" title="Lo tengo"></button>
-    <button class="y" data-s="2" aria-label="No lo tengo en HOME" title="No lo tengo en HOME"></button>
+    <button class="r" data-s="0" aria-label="Me faltan" title="Me faltan"></button>
+    <button class="y" data-s="2" aria-label="Afuera de HOME" title="Afuera de HOME"></button>
+    <button class="g" data-s="1" aria-label="Los tengo" title="Los tengo"></button>
   </div>
 </article>`).join('')+'<div class="empty" id="empty" hidden>No hay resultados con estos filtros.</div>';
 
@@ -140,30 +177,46 @@ grid.addEventListener('error',e=>{const i=e.target;if(i.tagName!=='IMG')return;
 function paint(card){
   const s=st.owned[card.dataset.id]||0;
   card.className='card s'+s;
+  card.querySelector('.val').textContent=s?(st.counts[card.dataset.id]||1):1;
   card.querySelectorAll('.st button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.s===s)));
 }
+function setCard(card,s,n){
+  const id=card.dataset.id;
+  if(s){st.owned[id]=s;if(n>1)st.counts[id]=n;else delete st.counts[id]}
+  else{delete st.owned[id];delete st.counts[id];n=0}
+  queue(id,s,s?n:0);paint(card);save();progress();if($('f').value!=='all')apply();
+}
 grid.addEventListener('click',e=>{
-  const b=e.target.closest('.st button');if(!b||!canEdit)return;
-  const card=b.closest('.card'),s=+b.dataset.s;
-  if(s)st.owned[card.dataset.id]=s;else delete st.owned[card.dataset.id];
-  queue(card.dataset.id,s);
-  paint(card);save();progress();if($('f').value!=='all')apply();
+  if(!canEdit)return;
+  const card=e.target.closest('.card');if(!card)return;
+  const id=card.dataset.id,cur=st.owned[id]||0,n=st.counts[id]||1;
+  const b=e.target.closest('.st button');
+  if(b){const s=+b.dataset.s;if(s!==cur)setCard(card,s,s?(cur?n:1):0);return}
+  const c=e.target.closest('.ctr button');
+  if(c&&cur){const m=n+(c.dataset.d==='+'?1:-1);if(m<1)setCard(card,0,0);else setCard(card,cur,Math.min(m,999))}
 });
 const cards=[...grid.querySelectorAll('.card')];cards.forEach(paint);
 
+function inView(c){return(st.gen==='all'||c.dataset.gen===String(st.gen))&&(!st.leg||c.dataset.leg==='1')}
 function progress(){
-  let tot=0,g=0,y=0;
-  for(const c of cards){if(!st.cats[c.dataset.cat])continue;tot++;const s=st.owned[c.dataset.id]||0;if(s===1)g++;else if(s===2)y++}
+  let tot=0,g=0,y=0,copies=0,vt=0,vg=0;const view=st.leg||st.gen!=='all';
+  for(const c of cards){
+    if(!st.cats[c.dataset.cat])continue;
+    const id=c.dataset.id,s=st.owned[id]||0;
+    tot++;if(s===1)g++;else if(s===2)y++;
+    if(s)copies+=st.counts[id]||1;
+    if(view&&inView(c)){vt++;if(s===1)vg++}
+  }
   const pct=tot?g/tot*100:0;
   $('n').textContent=`${g}/${tot}`;$('p').textContent=`${Math.round(pct)}%`;
-  $('det').textContent=`${y} no lo tengo en HOME`;
+  $('det').textContent=`${y} afuera de HOME · ${copies} shinys en total`+(view?` · Vista: ${vg}/${vt}`:'');
   $('bg').style.width=pct+'%';
 }
 function apply(){
   const q=$('q').value.trim().toLowerCase(),f=$('f').value;let shown=0;
   for(const c of cards){
     const s=String(st.owned[c.dataset.id]||0);
-    const ok=st.cats[c.dataset.cat]&&(f==='all'||f===s)&&(!q||c.dataset.name.includes(q)||c.dataset.dex===String(+q)||pad(c.dataset.dex).includes(q));
+    const ok=st.cats[c.dataset.cat]&&inView(c)&&(f==='all'||f===s)&&(!q||c.dataset.name.includes(q)||c.dataset.dex===String(+q)||pad(c.dataset.dex).includes(q));
     c.hidden=!ok;if(ok)shown++;
   }
   $('empty').hidden=shown>0;
@@ -175,26 +228,34 @@ const GH={o:'FedeSola09',r:'ShinyDex',b:'main',p:'progress.json'};
 const API=`https://api.github.com/repos/${GH.o}/${GH.r}`;
 const TK='shiny-token',PK='shiny-pending';
 let pending={};try{pending=JSON.parse(localStorage.getItem(PK))||{}}catch(e){}
+for(const k in pending)if(typeof pending[k]==='number')pending[k]={s:pending[k]};
 let timer=null,flushing=false;
 function token(){try{return localStorage.getItem(TK)}catch(e){return null}}
 function savePending(){try{localStorage.setItem(PK,JSON.stringify(pending))}catch(e){}}
-function setSync(t,bad){const el=$('sync');el.textContent=t;el.style.color=bad?'var(--red)':''}
+function setSync(t,bad){const el=$('sync');el.textContent=t;el.style.color=bad?'var(--red)':'';$('tog').classList.toggle('err',!!bad)}
 function updateGh(){$('gh').hidden=!canEdit;$('gh').textContent=token()?'GitHub: conectado ✓':'Conectar GitHub'}
 function hdr(){const h={Accept:'application/vnd.github+json'};const t=token();if(t)h.Authorization='Bearer '+t;return h}
 async function getRemote(){
   const r=await fetch(`${API}/contents/${GH.p}?ref=${GH.b}&_=${Date.now()}`,{headers:hdr(),cache:'no-store'});
-  if(r.status===404)return{owned:{},sha:null};
+  if(r.status===404)return{owned:{},counts:{},sha:null};
   if(!r.ok)throw new Error(r.status);
   const j=await r.json();
-  return{owned:JSON.parse(atob(j.content.replace(/\s/g,''))).owned||{},sha:j.sha};
+  const d=JSON.parse(atob(j.content.replace(/\s/g,'')));
+  return{owned:d.owned||{},counts:d.counts||{},sha:j.sha};
 }
-function applyOwned(o){
-  const m={...o};
-  for(const [id,s] of Object.entries(pending)){if(s)m[id]=s;else delete m[id]}
-  st.owned=m;save();cards.forEach(paint);apply();progress();
+function mergeOne(m,mc,id,p){
+  if(!p.s){delete m[id];delete mc[id];return}
+  m[id]=p.s;
+  if(p.c!==undefined){if(p.c>1)mc[id]=p.c;else delete mc[id]}
 }
-function queue(id,s){
-  pending[id]=s;savePending();
+function applyOwned(o,cn){
+  const m={...o},mc={...(cn||{})};
+  for(const [id,p] of Object.entries(pending))mergeOne(m,mc,id,p);
+  for(const id in mc)if(!m[id])delete mc[id];
+  st.owned=m;st.counts=mc;save();cards.forEach(paint);apply();progress();
+}
+function queue(id,s,c){
+  pending[id]={s,c};savePending();
   if(!token()){setSync('Solo local: conectá GitHub para guardar en el repo',true);return}
   setSync('Cambios sin guardar…');clearTimeout(timer);timer=setTimeout(flush,1500);
 }
@@ -204,15 +265,16 @@ async function flush(){
   flushing=true;setSync('Guardando…');
   try{
     for(let i=0;i<2;i++){
-      const r=await getRemote();const o={...r.owned};
-      for(const [id,s] of Object.entries(snap)){if(s)o[id]=s;else delete o[id]}
-      const sorted={};Object.keys(o).sort((a,b)=>parseInt(a)-parseInt(b)||a.localeCompare(b)).forEach(k=>sorted[k]=o[k]);
-      const body={message:'Update progress',branch:GH.b,content:btoa(JSON.stringify({owned:sorted,updated:new Date().toISOString()}))};
+      const r=await getRemote();const o={...r.owned},cn={...r.counts};
+      for(const [id,p] of Object.entries(snap))mergeOne(o,cn,id,p);
+      const sorted={},sc={};
+      Object.keys(o).sort((a,b)=>parseInt(a)-parseInt(b)||a.localeCompare(b)).forEach(k=>{sorted[k]=o[k];if(cn[k]>1)sc[k]=cn[k]});
+      const body={message:'Update progress',branch:GH.b,content:btoa(JSON.stringify({owned:sorted,counts:sc,updated:new Date().toISOString()}))};
       if(r.sha)body.sha=r.sha;
       const res=await fetch(`${API}/contents/${GH.p}`,{method:'PUT',headers:{...hdr(),'Content-Type':'application/json'},body:JSON.stringify(body)});
       if(res.ok){
         for(const id in snap)if(pending[id]===snap[id])delete pending[id];
-        savePending();applyOwned(sorted);setSync('Guardado en GitHub ✓');return;
+        savePending();applyOwned(sorted,sc);setSync('Guardado en GitHub ✓');return;
       }
       if(res.status===401||res.status===403){setSync('Token inválido o sin permisos',true);return}
       if(res.status!==409&&res.status!==422)throw new Error(res.status);
@@ -226,9 +288,9 @@ async function load(){
   try{
     const r=await getRemote();
     if(r.sha===null){
-      for(const [id,s] of Object.entries(st.owned))pending[id]=s;
+      for(const [id,s] of Object.entries(st.owned))pending[id]={s,c:st.counts[id]||1};
       savePending();setSync(token()?'Creando progress.json…':'Todavía no hay progress.json en el repo');
-    }else{applyOwned(r.owned);setSync('Sincronizado ✓')}
+    }else{applyOwned(r.owned,r.counts);setSync('Sincronizado ✓')}
     if(token()&&Object.keys(pending).length)flush();
   }catch(e){setSync('Sin conexión: mostrando copia local',true)}
 }
@@ -260,9 +322,10 @@ $('file').onchange=async e=>{
   try{
     const d=JSON.parse(await f.text());
     if(!d||typeof d.owned!=='object')throw 0;
-    const old=st.owned,nw=d.owned;st={owned:nw,cats:{...st.cats,...(d.cats||{})}};save();
-    for(const id of new Set([...Object.keys(old),...Object.keys(nw)]))if((old[id]||0)!==(nw[id]||0))queue(id,nw[id]||0);
-    cards.forEach(paint);document.querySelectorAll('#chips input').forEach(i=>i.checked=!!st.cats[i.dataset.c]);
+    const old=st.owned,oc=st.counts,nw=d.owned,nc=d.counts||{};
+    st={...st,owned:nw,counts:nc,cats:{...st.cats,...(d.cats||{})}};save();
+    for(const id of new Set([...Object.keys(old),...Object.keys(nw)]))if((old[id]||0)!==(nw[id]||0)||(oc[id]||1)!==(nc[id]||1))queue(id,nw[id]||0,nw[id]?(nc[id]||1):0);
+    cards.forEach(paint);document.querySelectorAll('#cats input').forEach(i=>i.checked=!!st.cats[i.dataset.c]);
     apply();progress();
   }catch{alert('El archivo no es un progreso válido.')}
   e.target.value='';
